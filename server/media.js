@@ -16,7 +16,7 @@ const AUDIO_CHANNELS = Number(process.env.AUDIO_CHANNELS || 2);
 const MAX_SESSIONS = Math.max(1, Number(process.env.MAX_TRANSCODES || 4));
 const HLS_IDLE_MS = Math.max(15, Number(process.env.HLS_IDLE_TIMEOUT || 60)) * 1000;
 const ALLOW_VIDEO_TRANSCODE = /^(1|true|yes)$/i.test(process.env.ALLOW_VIDEO_TRANSCODE || '');
-export const HLS_ROOT = path.resolve(process.env.HLS_DIR || path.join(os.tmpdir(), 'xmobile-hls'));
+export const HLS_ROOT = path.resolve(process.env.HLS_DIR || path.join(os.tmpdir(), 'xpocketlab-hls'));
 
 const PROTOCOLS = 'http,https,tcp,tls,crypto,httpproxy,hls,data';
 

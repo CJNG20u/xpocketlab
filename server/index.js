@@ -1,4 +1,4 @@
-// xmobile production server: serves the PWA, proxies Stremio add-ons, fixes
+// xpocketlab production server: serves the PWA, proxies Stremio add-ons, fixes
 // incompatible audio with FFmpeg, converts subtitles and syncs app state.
 import express from 'express';
 import fs from 'node:fs';
@@ -103,7 +103,7 @@ app.get('/api/info', (_req, res) => {
   const caps = ffmpegCapabilities();
   res.setHeader('Cache-Control', 'no-store');
   res.json({
-    name: 'xmobile',
+    name: 'xPocketLab',
     version: pkg.version,
     ffmpeg: caps.available,
     ffmpegVersion: caps.version,
@@ -390,7 +390,7 @@ if (!IS_PROD) {
 } else {
   const indexPath = path.join(DIST_DIR, 'index.html');
   if (!fs.existsSync(indexPath)) {
-    console.error(`[xmobile] ${indexPath} not found — run "npm run build" first.`);
+    console.error(`[xpocketlab] ${indexPath} not found — run "npm run build" first.`);
     process.exit(1);
   }
   app.use(express.static(DIST_DIR, {index: false, setHeaders: setStaticHeaders, fallthrough: true}));
@@ -407,7 +407,7 @@ if (!IS_PROD) {
 const server = app.listen(PORT, HOST, () => {
   const caps = ffmpegCapabilities();
   console.log(
-    `[xmobile] v${pkg.version} listening on http://${HOST}:${PORT} · data: ${DATA_DIR} · ffmpeg: ${
+    `[xpocketlab] v${pkg.version} listening on http://${HOST}:${PORT} · data: ${DATA_DIR} · ffmpeg: ${
       caps.available ? caps.version : 'NOT FOUND'
     }${ALLOW_PRIVATE_NETWORKS ? ' · private networks allowed' : ''}`,
   );
@@ -420,7 +420,7 @@ let shuttingDown = false;
 function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log(`[xmobile] ${signal} received, shutting down`);
+  console.log(`[xpocketlab] ${signal} received, shutting down`);
   stopAllSessions();
   try {
     store.flushSync();

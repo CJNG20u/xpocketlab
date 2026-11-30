@@ -1,4 +1,4 @@
-// Client for the xmobile backend (/api/*).
+// Client for the xpocketlab backend (/api/*).
 import type {
   AppearanceSettings,
   InstalledAddon,

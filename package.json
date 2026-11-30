@@ -1,5 +1,5 @@
 {
-  "name": "xmobile",
+  "name": "xpocketlab",
   "private": true,
   "version": "1.0.0",
   "description": "Self-hosted mobile streaming PWA for Stremio add-ons with FFmpeg audio fixing, subtitle conversion and cross-device sync.",

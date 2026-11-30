@@ -1,8 +1,8 @@
 services:
-  xmobile:
-    image: ghcr.io/cjng20u/xmobile:latest
+  xpocketlab:
+    image: ghcr.io/cjng20u/xpocketlab:latest
     build: .
-    container_name: xmobile
+    container_name: xpocketlab
     restart: unless-stopped
     ports:
       - "${HOST_PORT:-3000}:3000"

@@ -5,7 +5,7 @@ import net from 'node:net';
 
 export const USER_AGENT =
   process.env.UPSTREAM_USER_AGENT ||
-  'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36 xmobile/1.0';
+  'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36 xpocketlab/1.0';
 
 // Self-hosted add-ons on the LAN (AIOStreams, Jackett bridges, ...) need this.
 // Off by default so a publicly reachable instance is not an open proxy into your network.

@@ -24,8 +24,8 @@
 Requires Docker with the Compose plugin.
 
 ```bash
-sudo git clone https://github.com/CJNG20u/xmobile.git /opt/xmobile
-cd /opt/xmobile
+sudo git clone https://github.com/CJNG20u/xpocketlab.git /opt/xpocketlab
+cd /opt/xpocketlab
 cp .env.example .env
 docker compose up -d
 ```
@@ -40,7 +40,7 @@ Installing as an app needs HTTPS (any reverse proxy or Cloudflare Tunnel works).
 **Update**
 
 ```bash
-cd /opt/xmobile
+cd /opt/xpocketlab
 git pull
 docker compose pull && docker compose up -d
 ```
@@ -88,9 +88,9 @@ FFmpeg must be installed locally for compatibility mode.
 ## How to uninstall
 
 ```bash
-cd /opt/xmobile
+cd /opt/xpocketlab
 docker compose down --rmi all
-cd / && sudo rm -rf /opt/xmobile
+cd / && sudo rm -rf /opt/xpocketlab
 ```
 
 This deletes `./data` (profiles, library and watch history). Copy `data/state.json` somewhere else first if you want to keep it.

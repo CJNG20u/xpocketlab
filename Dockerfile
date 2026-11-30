@@ -28,11 +28,11 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY server ./server
 COPY --from=builder /app/dist ./dist
-COPY docker/entrypoint.sh /usr/local/bin/xmobile-entrypoint
-RUN chmod +x /usr/local/bin/xmobile-entrypoint && mkdir -p /data && chown node:node /data
+COPY docker/entrypoint.sh /usr/local/bin/xpocketlab-entrypoint
+RUN chmod +x /usr/local/bin/xpocketlab-entrypoint && mkdir -p /data && chown node:node /data
 EXPOSE 3000
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD wget -qO- "http://127.0.0.1:${PORT}/api/health" >/dev/null || exit 1
-ENTRYPOINT ["/sbin/tini", "--", "xmobile-entrypoint"]
+ENTRYPOINT ["/sbin/tini", "--", "xpocketlab-entrypoint"]
 CMD ["node", "server/index.js"]
