@@ -56,3 +56,39 @@ video::cue {
   line-height: 1.4;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
 }
+
+/* Native-app feel when installed to the Home Screen */
+html,
+body {
+  -webkit-text-size-adjust: 100%;
+  -webkit-touch-callout: none;
+}
+
+@media (display-mode: standalone) {
+  body {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  input,
+  textarea {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
+
+/* Player subtitles (HTML5 <track>) */
+video::cue {
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-family: var(--font-sans);
+  line-height: 1.3;
+}
+.subs-small video::cue {
+  font-size: 0.85em;
+}
+.subs-medium video::cue {
+  font-size: 1.05em;
+}
+.subs-large video::cue {
+  font-size: 1.4em;
+}

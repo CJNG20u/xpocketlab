@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import {BottomNav, type NavTab} from './components/BottomNav';
 import {CatalogRow} from './components/CatalogRow';
 import {ContinueWatchingRow} from './components/ContinueWatchingRow';
@@ -10,7 +10,14 @@ import {SearchView} from './components/SearchView';
 import {SettingsView} from './components/SettingsView';
 import {VideoPlayer} from './components/VideoPlayer';
 import {useAppState} from './hooks/useAppState';
-import {addonSupportsResource, fetchCatalog} from './services/stremioClient';
+import {
+  addonSupportsResource,
+  fetchCatalog,
+  fetchStreams,
+  fetchSubtitles,
+  findNextEpisode,
+  pickBingeStream,
+} from './services/stremioClient';
 import type {
   StremioMeta,
   StremioStream,
@@ -43,20 +50,24 @@ const ACCENT_BAR_CLASS: Record<'crimson' | 'amber' | 'emerald' | 'sky', string> 
 
 export default function App() {
   const {
+    syncStatus,
+    ready,
     addons,
     addAddonByUrl,
     toggleAddon,
     removeAddon,
+    moveAddon,
     refreshAddon,
     profiles,
     activeProfile,
     setActiveProfileId,
     addProfile,
+    renameProfile,
+    deleteProfile,
     watchHistory,
     updateWatchProgress,
     removeWatchProgress,
     clearWatchHistory,
-    seedStarterContinueWatchingFromCatalog,
     library,
     isInLibrary,
     toggleLibraryItem,
@@ -121,6 +132,7 @@ export default function App() {
 
   // Fetch catalogs via Node.js proxy
   useEffect(() => {
+    if (!ready) return;
     if (homeCatalogTargets.length === 0) {
       setCatalogSections([]);
       setCatalogsLoading(false);
@@ -153,9 +165,6 @@ export default function App() {
         setCatalogSections(loaded);
         if (loaded.length === 0) {
           setCatalogError('Could not load catalogs from configured add-ons.');
-        } else {
-          const allPopular = loaded.flatMap((s) => s.items);
-          seedStarterContinueWatchingFromCatalog(allPopular.slice(2, 8));
         }
       })
       .finally(() => {
@@ -165,13 +174,58 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [homeCatalogTargets]);
+  }, [homeCatalogTargets, ready]);
 
   const heroItems = useMemo(() => {
     const firstMovieCat = catalogSections.find((s) => s.items.some((m) => m.type === 'movie'));
     const pool = firstMovieCat?.items || catalogSections[0]?.items || [];
     return pool.slice(0, 7);
   }, [catalogSections]);
+
+  // Finished movies drop out of Continue Watching; series stay so the next episode is one tap away.
+  const continueWatching = useMemo(
+    () =>
+      watchHistory
+        .filter((h) => h.duration > 0 && (h.type === 'series' || h.currentTime / h.duration < 0.95))
+        .slice(0, 20),
+    [watchHistory],
+  );
+
+  const resumeTimeFor = useCallback(
+    (metaId: string, episodeId?: string) => {
+      const match = watchHistory.find((h) => h.id === metaId && (!episodeId || h.episodeId === episodeId));
+      if (!match || match.duration <= 0) return 0;
+      const ratio = match.currentTime / match.duration;
+      return ratio > 0.01 && ratio < 0.95 ? Math.max(0, match.currentTime - 3) : 0;
+    },
+    [watchHistory],
+  );
+
+  const nextEpisode = useMemo(
+    () =>
+      activePlayback?.meta.type === 'series'
+        ? findNextEpisode(activePlayback.meta.videos, activePlayback.episode?.id)
+        : undefined,
+    [activePlayback],
+  );
+
+  const playNextEpisode = useCallback(async () => {
+    if (!activePlayback || !nextEpisode) return;
+    const {meta, stream} = activePlayback;
+    const [streams, subs] = await Promise.all([
+      fetchStreams(addons, meta.type, nextEpisode.id, playbackSettings.prioritizeMp4),
+      fetchSubtitles(addons, meta.type, nextEpisode.id),
+    ]);
+    const pick = pickBingeStream(streams, stream);
+    if (!pick) throw new Error(`No playable stream found for S${nextEpisode.season} E${nextEpisode.episode}`);
+    setActivePlayback({
+      meta,
+      stream: pick,
+      subtitles: [...(pick.subtitles || []), ...subs],
+      episode: nextEpisode,
+      initialTime: resumeTimeFor(meta.id, nextEpisode.id),
+    });
+  }, [activePlayback, addons, nextEpisode, playbackSettings.prioritizeMp4, resumeTimeFor]);
 
   const handleSelectContinueWatching = (item: WatchProgressItem) => {
     setSelectedMeta({
@@ -204,7 +258,7 @@ export default function App() {
           <div className={appearanceSettings.showHeroBanner ? 'pt-2' : 'pt-safe pt-4'}>
             {appearanceSettings.showContinueWatching && (
               <ContinueWatchingRow
-                items={watchHistory}
+                items={continueWatching}
                 onSelect={handleSelectContinueWatching}
                 onRemove={removeWatchProgress}
                 accentClass={ACCENT_BAR_CLASS[appearanceSettings.accentColor]}
@@ -281,11 +335,15 @@ export default function App() {
           onAddAddon={addAddonByUrl}
           onToggleAddon={toggleAddon}
           onRemoveAddon={removeAddon}
+          onMoveAddon={moveAddon}
           onRefreshAddon={refreshAddon}
           profiles={profiles}
           activeProfile={activeProfile}
           onSelectProfile={setActiveProfileId}
           onAddProfile={addProfile}
+          onRenameProfile={renameProfile}
+          onDeleteProfile={deleteProfile}
+          syncStatus={syncStatus}
           playbackSettings={playbackSettings}
           onChangePlayback={setPlaybackSettings}
           appearanceSettings={appearanceSettings}
@@ -314,16 +372,13 @@ export default function App() {
           inLibrary={isInLibrary(selectedMeta.meta.id)}
           onToggleLibrary={toggleLibraryItem}
           onPlayStream={({meta, stream, subtitles, episode}) => {
-            const historyMatch = watchHistory.find(
-              (h) => h.id === meta.id && (!episode || h.episodeId === episode.id),
-            );
             setSelectedMeta(null);
             setActivePlayback({
               meta,
               stream,
               subtitles,
               episode,
-              initialTime: historyMatch && !historyMatch.isStarter ? historyMatch.currentTime : 0,
+              initialTime: resumeTimeFor(meta.id, episode?.id),
             });
           }}
           onOpenAddonsSettings={() => setActiveTab('profile')}
@@ -334,13 +389,16 @@ export default function App() {
       {/* Full-Screen Custom HTML5 Video Player */}
       {activePlayback && (
         <VideoPlayer
+          key={`${activePlayback.stream.url}|${activePlayback.episode?.id || activePlayback.meta.id}`}
           meta={activePlayback.meta}
           stream={activePlayback.stream}
           subtitles={activePlayback.subtitles}
           episode={activePlayback.episode}
+          nextEpisode={nextEpisode}
           initialTime={activePlayback.initialTime}
           playbackSettings={playbackSettings}
           onProgressUpdate={updateWatchProgress}
+          onPlayNext={nextEpisode ? playNextEpisode : undefined}
           onClose={() => setActivePlayback(null)}
         />
       )}

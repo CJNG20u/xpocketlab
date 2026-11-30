@@ -1,17 +1,20 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Bell,
   Check,
   ChevronLeft,
   ChevronRight,
   Compass,
   LayoutGrid,
-  Link2,
   Loader2,
+  Pencil,
   Palette,
   Play,
   Plus,
   RefreshCw,
+  Server,
   Trash2,
   User,
   Users,
@@ -21,6 +24,8 @@ import {
   CINEMETA_MANIFEST_URL,
   OPENSUBTITLES_V3_URL,
 } from '../services/stremioClient';
+import {getServerInfo, type ServerInfo} from '../services/api';
+import type {SyncStatus} from '../hooks/useAppState';
 import type {
   AppearanceSettings,
   InstalledAddon,
@@ -34,11 +39,15 @@ interface SettingsViewProps {
   onAddAddon: (url: string) => Promise<unknown>;
   onToggleAddon: (url: string) => void;
   onRemoveAddon: (url: string) => void;
+  onMoveAddon: (url: string, direction: -1 | 1) => void;
   onRefreshAddon: (url: string) => Promise<unknown>;
   profiles: UserProfile[];
   activeProfile: UserProfile;
   onSelectProfile: (id: string) => void;
-  onAddProfile: (name: string, color: string) => void;
+  onAddProfile: (name: string, color: string) => Promise<void>;
+  onRenameProfile: (id: string, name: string) => Promise<void>;
+  onDeleteProfile: (id: string) => Promise<void>;
+  syncStatus: SyncStatus;
   playbackSettings: PlaybackSettings;
   onChangePlayback: React.Dispatch<React.SetStateAction<PlaybackSettings>>;
   appearanceSettings: AppearanceSettings;
@@ -52,12 +61,11 @@ type SettingsPanelId =
   | null
   | 'account'
   | 'profiles'
-  | 'watchparty'
   | 'appearance'
   | 'layout'
   | 'addons'
   | 'playback'
-  | 'integrations'
+  | 'server'
   | 'tracking'
   | 'notifications';
 
@@ -66,11 +74,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onAddAddon,
   onToggleAddon,
   onRemoveAddon,
+  onMoveAddon,
   onRefreshAddon,
   profiles,
   activeProfile,
   onSelectProfile,
   onAddProfile,
+  onRenameProfile,
+  onDeleteProfile,
+  syncStatus,
   playbackSettings,
   onChangePlayback,
   appearanceSettings,
@@ -98,7 +110,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <SettingsRow
             icon={<User className="w-[18px] h-[18px]" />}
             title="Account"
-            subtitle={`Signed in as ${activeProfile.name} · Local storage sync`}
+            subtitle={`Watching as ${activeProfile.name} · ${
+              syncStatus === 'online' ? 'Synced to server' : syncStatus === 'offline' ? 'Offline — changes will sync later' : 'Connecting…'
+            }`}
             onClick={() => setActivePanel('account')}
           />
           <SettingsRow
@@ -106,12 +120,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             title="Switch Profile"
             subtitle="Change to a different profile."
             onClick={() => setActivePanel('profiles')}
-          />
-          <SettingsRow
-            icon={<Users className="w-[18px] h-[18px]" />}
-            title="Watch party"
-            subtitle="Join friends with a party code"
-            onClick={() => setActivePanel('watchparty')}
           />
         </SettingsGroup>
 
@@ -142,7 +150,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <SettingsRow
             icon={<Play className="w-[18px] h-[18px]" fill="currentColor" />}
             title="Playback"
-            subtitle="Player, subtitles, and auto-play"
+            subtitle="Compatibility mode, subtitles, and auto-play"
             onClick={() => setActivePanel('playback')}
           />
         </SettingsGroup>
@@ -150,15 +158,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Group 4: Integrations, Tracking */}
         <SettingsGroup>
           <SettingsRow
-            icon={<Link2 className="w-[18px] h-[18px]" />}
-            title="Integrations"
-            subtitle="Manage available integrations"
-            onClick={() => setActivePanel('integrations')}
+            icon={<Server className="w-[18px] h-[18px]" />}
+            title="Server"
+            subtitle="Backend status, FFmpeg and sync"
+            onClick={() => setActivePanel('server')}
           />
           <SettingsRow
             icon={<RefreshCw className="w-[18px] h-[18px]" />}
-            title="Tracking"
-            subtitle="Connect tracking providers and choose which one powers your Library and Continue Watching."
+            title="Watch History"
+            subtitle="Progress and Continue Watching, synced across your devices."
             onClick={() => setActivePanel('tracking')}
           />
         </SettingsGroup>
@@ -168,7 +176,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <SettingsRow
             icon={<Bell className="w-[18px] h-[18px]" />}
             title="Notifications"
-            subtitle="Manage episode release alerts and send a test notification."
+            subtitle="Allow notifications on this device and send a test."
             onClick={() => setActivePanel('notifications')}
           />
         </SettingsGroup>
@@ -183,11 +191,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           onAddAddon={onAddAddon}
           onToggleAddon={onToggleAddon}
           onRemoveAddon={onRemoveAddon}
+          onMoveAddon={onMoveAddon}
           onRefreshAddon={onRefreshAddon}
           profiles={profiles}
           activeProfile={activeProfile}
           onSelectProfile={onSelectProfile}
           onAddProfile={onAddProfile}
+          onRenameProfile={onRenameProfile}
+          onDeleteProfile={onDeleteProfile}
+          syncStatus={syncStatus}
           playbackSettings={playbackSettings}
           onChangePlayback={onChangePlayback}
           appearanceSettings={appearanceSettings}
@@ -241,11 +253,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onAddAddon,
   onToggleAddon,
   onRemoveAddon,
+  onMoveAddon,
   onRefreshAddon,
   profiles,
   activeProfile,
   onSelectProfile,
   onAddProfile,
+  onRenameProfile,
+  onDeleteProfile,
+  syncStatus,
   playbackSettings,
   onChangePlayback,
   appearanceSettings,
@@ -259,20 +275,45 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [addonError, setAddonError] = useState<string | null>(null);
   const [addonSuccess, setAddonSuccess] = useState<string | null>(null);
   const [newProfileName, setNewProfileName] = useState('');
-  const [partyCode, setPartyCode] = useState('');
-  const [partyStatus, setPartyStatus] = useState<string | null>(null);
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
   const [notifStatus, setNotifStatus] = useState<string | null>(null);
+  const [serverInfo, setServerInfo] = useState<ServerInfo | null>(null);
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (panel !== 'server') return;
+    getServerInfo()
+      .then((info) => {
+        setServerInfo(info);
+        setServerError(null);
+      })
+      .catch((err) => setServerError(err instanceof Error ? err.message : 'Server unreachable'));
+  }, [panel]);
+
+  const runProfileAction = async (fn: () => Promise<void>) => {
+    setProfileBusy(true);
+    setProfileError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setProfileError(err instanceof Error ? err.message : 'Profile update failed');
+    } finally {
+      setProfileBusy(false);
+    }
+  };
 
   const titles: Record<Exclude<SettingsPanelId, null>, string> = {
     account: 'Account',
-    profiles: 'Switch Profile',
-    watchparty: 'Watch Party',
+    profiles: 'Profiles',
     appearance: 'Appearance',
     layout: 'Layout',
     addons: 'Content & Discovery',
     playback: 'Playback',
-    integrations: 'Integrations',
-    tracking: 'Tracking',
+    server: 'Server',
+    tracking: 'Watch History',
     notifications: 'Notifications',
   };
 
@@ -301,10 +342,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         ? 'granted'
         : await Notification.requestPermission();
     if (perm === 'granted') {
-      new Notification('Kino', {
-        body: 'Release alerts are active for your Library.',
-        icon: '/pwa-192x192.png',
-      });
+      const reg = await navigator.serviceWorker?.getRegistration();
+      const options = {body: 'Notifications work on this device.', icon: '/pwa-192x192.png'};
+      // Android only shows notifications through the service worker.
+      if (reg) await reg.showNotification('Kino', options);
+      else new Notification('Kino', options);
       setNotifStatus('Test notification dispatched.');
     } else {
       setNotifStatus('Notification permission was declined by the browser.');
@@ -460,13 +502,29 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         </div>
 
                         <div className="flex items-center justify-between pt-2 border-t border-white/[0.06] text-xs">
-                          <span className="text-zinc-500 truncate max-w-[230px] font-mono text-[11px]">
+                          <span className="text-zinc-500 truncate max-w-[160px] font-mono text-[11px]">
                             {addon.url}
                           </span>
-                          <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
-                              onClick={() => onRefreshAddon(addon.url)}
+                              aria-label="Move up"
+                              onClick={() => onMoveAddon(addon.url, -1)}
+                              className="p-1.5 rounded-lg bg-white/[0.05] text-zinc-300 hover:text-white hover:bg-white/10 transition"
+                            >
+                              <ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Move down"
+                              onClick={() => onMoveAddon(addon.url, 1)}
+                              className="p-1.5 rounded-lg bg-white/[0.05] text-zinc-300 hover:text-white hover:bg-white/10 transition"
+                            >
+                              <ArrowDown className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void onRefreshAddon(addon.url).catch(() => {})}
                               className="px-2.5 py-1.5 rounded-lg bg-white/[0.05] text-zinc-300 hover:text-white hover:bg-white/10 transition inline-flex items-center gap-1"
                             >
                               <RefreshCw className="w-3 h-3" />
@@ -498,9 +556,40 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 checked={playbackSettings.prioritizeMp4}
                 onChange={(v) => onChangePlayback((p) => ({...p, prioritizeMp4: v}))}
               />
+              <div className="rounded-2xl bg-black/60 border border-white/[0.06] p-4 space-y-3">
+                <div>
+                  <p className="text-sm font-semibold text-white">Compatibility mode</p>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    Remuxes MKV files and converts AC3 / EAC3 / DTS audio to AAC on the server so they play
+                    natively. Video is copied, not re-encoded.
+                  </p>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      {id: 'auto', label: 'Auto'},
+                      {id: 'always', label: 'Always'},
+                      {id: 'off', label: 'Off'},
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChangePlayback((p) => ({...p, compatibilityMode: opt.id}))}
+                      className={`min-h-[40px] rounded-xl text-xs font-semibold transition ${
+                        (playbackSettings.compatibilityMode || 'auto') === opt.id
+                          ? 'bg-white text-black'
+                          : 'bg-black border border-white/10 text-zinc-300'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <ToggleRow
-                label="Proxy video streams through backend"
-                description="Routes video bytes through Node.js to bypass missing CORS headers."
+                label="Route direct streams through the server"
+                description="Byte-for-byte proxy for links that block browsers or use http:// on an https app."
                 checked={playbackSettings.proxyStreamsByDefault}
                 onChange={(v) => onChangePlayback((p) => ({...p, proxyStreamsByDefault: v}))}
               />
@@ -539,10 +628,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </p>
                 <div className="grid grid-cols-4 gap-2">
                   {[
+                    {code: 'off', label: 'Off'},
                     {code: 'eng', label: 'English'},
                     {code: 'spa', label: 'Spanish'},
                     {code: 'fre', label: 'French'},
                     {code: 'ger', label: 'German'},
+                    {code: 'ita', label: 'Italian'},
+                    {code: 'por', label: 'Portuguese'},
+                    {code: 'dut', label: 'Dutch'},
                   ].map((lang) => (
                     <button
                       key={lang.code}
@@ -561,6 +654,28 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   ))}
                 </div>
               </div>
+
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">
+                  Subtitle Size
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['small', 'medium', 'large'] as const).map((size) => (
+                    <button
+                      key={size}
+                      type="button"
+                      onClick={() => onChangePlayback((p) => ({...p, subtitleSize: size}))}
+                      className={`min-h-[40px] rounded-xl text-xs font-medium capitalize transition ${
+                        playbackSettings.subtitleSize === size
+                          ? 'bg-white text-black'
+                          : 'bg-black border border-white/10 text-zinc-300'
+                      }`}
+                    >
+                      {size}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
 
@@ -569,31 +684,96 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="space-y-2">
                 {profiles.map((prof) => {
                   const isCurrent = prof.id === activeProfile.id;
+                  const editing = editingProfileId === prof.id;
                   return (
-                    <button
+                    <div
                       key={prof.id}
-                      type="button"
-                      onClick={() => {
-                        onSelectProfile(prof.id);
-                        onClose();
-                      }}
-                      className={`w-full flex items-center justify-between p-3.5 rounded-2xl border transition ${
-                        isCurrent
-                          ? 'bg-[#2a1215]/70 border-red-500/40'
-                          : 'bg-black/60 border-white/[0.08] hover:bg-white/[0.03]'
+                      className={`flex items-center gap-3 p-3 rounded-2xl border transition ${
+                        isCurrent ? 'bg-[#2a1215]/70 border-red-500/40' : 'bg-black/60 border-white/[0.08]'
                       }`}
                     >
-                      <div className="flex items-center gap-3">
-                        <span
-                          className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm text-white"
-                          style={{backgroundColor: prof.avatarColor}}
+                      <span
+                        className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm text-white shrink-0"
+                        style={{backgroundColor: prof.avatarColor}}
+                      >
+                        {prof.avatarInitials}
+                      </span>
+                      {editing ? (
+                        <form
+                          className="flex-1 flex gap-2"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!editingName.trim()) return;
+                            void runProfileAction(async () => {
+                              await onRenameProfile(prof.id, editingName);
+                              setEditingProfileId(null);
+                            });
+                          }}
                         >
-                          {prof.avatarInitials}
-                        </span>
-                        <span className="text-sm font-semibold text-white">{prof.name}</span>
-                      </div>
-                      {isCurrent && <Check className="w-4 h-4 text-red-400" />}
-                    </button>
+                          <input
+                            autoFocus
+                            value={editingName}
+                            onChange={(e) => setEditingName(e.target.value)}
+                            maxLength={40}
+                            className="flex-1 min-w-0 min-h-[40px] px-3 rounded-xl bg-black border border-white/15 text-sm text-white focus:outline-none"
+                          />
+                          <button
+                            type="submit"
+                            disabled={profileBusy}
+                            className="min-h-[40px] px-3 rounded-xl bg-white text-black text-xs font-semibold"
+                          >
+                            Save
+                          </button>
+                        </form>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectProfile(prof.id);
+                            onClose();
+                          }}
+                          className="flex-1 min-w-0 text-left min-h-[40px]"
+                        >
+                          <span className="block text-sm font-semibold text-white truncate">{prof.name}</span>
+                          {isCurrent && <span className="text-[11px] text-red-300">Watching now</span>}
+                        </button>
+                      )}
+                      {!editing && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          {isCurrent && <Check className="w-4 h-4 text-red-400 mr-1" />}
+                          <button
+                            type="button"
+                            aria-label={`Rename ${prof.name}`}
+                            onClick={() => {
+                              setEditingProfileId(prof.id);
+                              setEditingName(prof.name);
+                            }}
+                            className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          {profiles.length > 1 && (
+                            <button
+                              type="button"
+                              aria-label={`Delete ${prof.name}`}
+                              disabled={profileBusy}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `Delete profile "${prof.name}"? Its library and watch history will be removed from the server. This can't be undone.`,
+                                  )
+                                ) {
+                                  void runProfileAction(() => onDeleteProfile(prof.id));
+                                }
+                              }}
+                              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-500 hover:text-red-400 hover:bg-red-950/40"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -602,9 +782,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!newProfileName.trim()) return;
-                  const colors = ['#e53935', '#d97706', '#059669', '#0284c7'];
-                  onAddProfile(newProfileName, colors[profiles.length % colors.length]);
-                  setNewProfileName('');
+                  const colors = ['#e53935', '#d97706', '#059669', '#0284c7', '#7c3aed', '#db2777'];
+                  void runProfileAction(async () => {
+                    await onAddProfile(newProfileName, colors[profiles.length % colors.length]);
+                    setNewProfileName('');
+                  });
                 }}
                 className="flex gap-2 pt-2 border-t border-white/[0.06]"
               >
@@ -613,15 +795,27 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   value={newProfileName}
                   onChange={(e) => setNewProfileName(e.target.value)}
                   placeholder="New profile name"
+                  maxLength={40}
                   className="flex-1 min-h-[44px] px-4 rounded-xl bg-black border border-white/10 text-sm text-white placeholder:text-zinc-600 focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="min-h-[44px] px-4 rounded-xl bg-white text-black font-semibold text-sm hover:bg-zinc-200 transition"
+                  disabled={profileBusy || !newProfileName.trim()}
+                  className="min-h-[44px] px-4 rounded-xl bg-white text-black font-semibold text-sm hover:bg-zinc-200 transition disabled:opacity-50 inline-flex items-center gap-2"
                 >
+                  {profileBusy && <Loader2 className="w-4 h-4 animate-spin" />}
                   Create
                 </button>
               </form>
+              {profileError && (
+                <p className="text-xs text-red-400 bg-red-950/40 border border-red-500/25 rounded-xl px-3.5 py-2.5">
+                  {profileError}
+                </p>
+              )}
+              <p className="text-[11px] text-zinc-500">
+                Profiles, add-ons, library and watch progress are stored on your server and shared by every
+                device that opens this app. The active profile is remembered per device.
+              </p>
             </div>
           )}
 
@@ -703,51 +897,43 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           )}
 
-          {panel === 'watchparty' && (
-            <div className="space-y-4">
-              <p className="text-sm text-zinc-300 leading-relaxed">
-                Create a Watch Party room code to share your current playback timestamp with friends.
-              </p>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={partyCode}
-                  onChange={(e) => setPartyCode(e.target.value.toUpperCase())}
-                  placeholder="Enter code (e.g. KINO-428)"
-                  className="flex-1 min-h-[44px] px-4 rounded-xl bg-black border border-white/10 text-sm text-white font-mono placeholder:text-zinc-600 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const code =
-                      partyCode.trim() ||
-                      `KINO-${Math.floor(100 + Math.random() * 900)}`;
-                    setPartyCode(code);
-                    setPartyStatus(`Room ${code} active — ready to sync.`);
-                  }}
-                  className="min-h-[44px] px-5 rounded-xl bg-white text-black font-semibold text-sm hover:bg-zinc-200 transition"
-                >
-                  Join / Host
-                </button>
-              </div>
-              {partyStatus && (
-                <p className="text-xs text-emerald-400 bg-emerald-950/35 border border-emerald-500/25 rounded-xl px-3.5 py-2.5">
-                  {partyStatus}
-                </p>
-              )}
-            </div>
-          )}
-
-          {panel === 'integrations' && (
+          {panel === 'server' && (
             <div className="space-y-3">
-              <div className="rounded-2xl bg-black/70 border border-white/[0.08] p-4">
-                <p className="text-sm font-semibold text-white">Node.js CORS & Subtitle Proxy</p>
-                <p className="text-xs text-zinc-400 mt-1">
-                  Active on <span className="font-mono text-zinc-300">/api/stremio/proxy</span> and{' '}
-                  <span className="font-mono text-zinc-300">/api/subtitles/vtt</span>. All Stremio
-                  manifest, catalog, stream, and subtitle requests route securely through the server.
-                </p>
+              <div className="rounded-2xl bg-black/70 border border-white/[0.08] p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-white">Backend</p>
+                  <span
+                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                      serverError ? 'bg-red-950/60 text-red-300' : 'bg-emerald-950/60 text-emerald-300'
+                    }`}
+                  >
+                    {serverError ? 'Unreachable' : serverInfo ? 'Online' : 'Checking…'}
+                  </span>
+                </div>
+                {serverError && <p className="text-xs text-red-300">{serverError}</p>}
+                {serverInfo && (
+                  <dl className="grid grid-cols-2 gap-y-1.5 text-xs">
+                    <dt className="text-zinc-500">Version</dt>
+                    <dd className="text-zinc-200 font-mono">{serverInfo.version}</dd>
+                    <dt className="text-zinc-500">FFmpeg</dt>
+                    <dd className={serverInfo.ffmpeg ? 'text-zinc-200 font-mono' : 'text-red-300'}>
+                      {serverInfo.ffmpeg ? serverInfo.ffmpegVersion : 'Not installed'}
+                    </dd>
+                    <dt className="text-zinc-500">Active streams</dt>
+                    <dd className="text-zinc-200 tabular-nums">{serverInfo.activeStreams}</dd>
+                    <dt className="text-zinc-500">LAN add-ons</dt>
+                    <dd className="text-zinc-200">{serverInfo.allowPrivateNetworks ? 'Allowed' : 'Blocked'}</dd>
+                    <dt className="text-zinc-500">Sync</dt>
+                    <dd className="text-zinc-200 capitalize">{syncStatus}</dd>
+                  </dl>
+                )}
               </div>
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                Add-on requests go through <span className="font-mono text-zinc-300">/api/proxy</span>, subtitles are
+                converted to WebVTT by <span className="font-mono text-zinc-300">/api/subtitles</span>, and
+                compatibility mode streams from <span className="font-mono text-zinc-300">/api/remux</span> (HLS on
+                iPhone and iPad).
+              </p>
             </div>
           )}
 
@@ -755,14 +941,16 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="space-y-4">
               <div className="rounded-2xl bg-black/70 border border-white/[0.08] p-4 flex items-center justify-between gap-4">
                 <div>
-                  <p className="text-sm font-semibold text-white">Local Watch Progress</p>
+                  <p className="text-sm font-semibold text-white">Watch Progress</p>
                   <p className="text-xs text-zinc-400 mt-0.5 tabular-nums">
-                    {watchHistoryCount} items tracked for {activeProfile.name}
+                    {watchHistoryCount} items tracked for {activeProfile.name}, saved every 10 seconds
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={onClearWatchHistory}
+                  onClick={() => {
+                    if (window.confirm(`Clear all watch history for ${activeProfile.name}?`)) onClearWatchHistory();
+                  }}
                   className="px-4 py-2 rounded-xl bg-red-950/50 text-red-400 text-xs font-semibold hover:bg-red-900/50 transition"
                 >
                   Clear History
@@ -774,7 +962,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           {panel === 'notifications' && (
             <div className="space-y-4">
               <p className="text-sm text-zinc-300">
-                Receive browser notifications when new episodes air for series in your Library.
+                Allow notifications for this app on this device. On iPhone, notifications only work after adding
+                the app to your Home Screen.
               </p>
               <button
                 type="button"

@@ -97,11 +97,17 @@ export interface StremioStream {
     notWebReady?: boolean;
     bingeGroup?: string;
     filename?: string;
+    proxyHeaders?: {
+      request?: Record<string, string>;
+      response?: Record<string, string>;
+    };
   };
   // Enriched client fields
   addonName?: string;
   addonId?: string;
   isMp4?: boolean;
+  isMkv?: boolean;
+  isHls?: boolean;
   isWebPlayable?: boolean;
   formatLabel?: string;
   qualityLabel?: string;
@@ -122,7 +128,6 @@ export interface WatchProgressItem {
   duration: number; // seconds
   updatedAt: number;
   streamUrl?: string;
-  isStarter?: boolean;
 }
 
 export interface LibraryItem {
@@ -148,6 +153,8 @@ export interface PlaybackSettings {
   autoPlayNext: boolean;
   prioritizeMp4: boolean;
   proxyStreamsByDefault: boolean;
+  /** auto: remux only when needed · always: always remux · off: never remux */
+  compatibilityMode: 'auto' | 'always' | 'off';
   defaultSubtitleLang: string;
   subtitleSize: 'small' | 'medium' | 'large';
 }
@@ -158,4 +165,41 @@ export interface AppearanceSettings {
   compactCards: boolean;
   showHeroBanner: boolean;
   showContinueWatching: boolean;
+}
+
+export interface ProfileData {
+  library: LibraryItem[];
+  history: WatchProgressItem[];
+}
+
+export interface ServerState {
+  version: number;
+  rev: number;
+  initialized: boolean;
+  updatedAt: number;
+  profiles: UserProfile[];
+  addons: InstalledAddon[];
+  playbackSettings: Partial<PlaybackSettings> | null;
+  appearanceSettings: Partial<AppearanceSettings> | null;
+  data: Record<string, ProfileData>;
+}
+
+export interface ProbeAudioTrack {
+  index: number;
+  codec: string;
+  channels: number;
+  language: string | null;
+  title: string | null;
+  default: boolean;
+}
+
+export interface ProbeResult {
+  duration: number | null;
+  container: string;
+  video: {codec: string; profile: string | null; width: number | null; height: number | null} | null;
+  audio: ProbeAudioTrack[];
+  subtitles: Array<{index: number; codec: string; language: string | null; title: string | null; forced: boolean; textBased: boolean}>;
+  directPlayable: boolean;
+  remuxable: boolean;
+  reasons: string[];
 }

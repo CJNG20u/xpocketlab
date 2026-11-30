@@ -476,7 +476,7 @@ export const DetailsSheet: React.FC<DetailsSheetProps> = ({
                           </a>
                         ) : (
                           <span className="text-[11px] text-zinc-500 shrink-0">
-                            Requires bridge
+                            Torrent only
                           </span>
                         )}
                       </div>

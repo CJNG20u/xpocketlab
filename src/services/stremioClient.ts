@@ -1,3 +1,4 @@
+import {proxyJson, subtitleVttUrl} from './api';
 import type {
   InstalledAddon,
   MediaType,
@@ -6,6 +7,7 @@ import type {
   StremioResourceObj,
   StremioStream,
   StremioSubtitleTrack,
+  StremioVideo,
 } from '../types/stremio';
 
 export const CINEMETA_MANIFEST_URL = 'https://v3-cinemeta.strem.io/manifest.json';
@@ -33,20 +35,8 @@ export function getAddonBaseUrl(manifestUrl: string): string {
   return manifestUrl.replace(/\/manifest\.json(\?.*)?$/i, '');
 }
 
-async function fetchViaProxy<T>(targetUrl: string): Promise<T> {
-  const proxyUrl = `/api/stremio/proxy?url=${encodeURIComponent(targetUrl)}`;
-  const res = await fetch(proxyUrl);
-  if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
-    try {
-      const errBody = (await res.json()) as {error?: string};
-      if (errBody?.error) detail = errBody.error;
-    } catch {
-      // ignore non-json error body
-    }
-    throw new Error(detail);
-  }
-  return (await res.json()) as T;
+function fetchViaProxy<T>(targetUrl: string): Promise<T> {
+  return proxyJson<T>(targetUrl);
 }
 
 export async function fetchManifest(manifestUrlInput: string): Promise<{
@@ -182,6 +172,8 @@ function classifyStream(stream: StremioStream, addonName: string, addonId: strin
     addonName,
     addonId,
     isMp4,
+    isMkv,
+    isHls,
     isWebPlayable,
     formatLabel,
     qualityLabel,
@@ -217,12 +209,13 @@ export async function fetchStreams(
   if (prioritizeMp4) {
     combined.sort((a, b) => {
       const score = (s: StremioStream) => {
-        if (s.isMp4 && s.url) return 4;
+        if (s.isMp4 && s.url && !s.behaviorHints?.notWebReady) return 4;
         if (s.isWebPlayable && s.url) return 3;
         if (s.url) return 2;
         if (s.externalUrl) return 1;
         return 0;
       };
+      // Stable sort keeps each add-on's own quality ordering within a tier.
       return score(b) - score(a);
     });
   }
@@ -264,17 +257,49 @@ export async function fetchSubtitles(
 }
 
 export function buildVttSubtitleUrl(rawSubtitleUrl: string): string {
-  if (rawSubtitleUrl.startsWith('blob:') || rawSubtitleUrl.startsWith('/api/subtitles/vtt')) {
+  if (rawSubtitleUrl.startsWith('blob:') || rawSubtitleUrl.startsWith('/api/subtitles')) {
     return rawSubtitleUrl;
   }
-  return `/api/subtitles/vtt?url=${encodeURIComponent(rawSubtitleUrl)}`;
+  return subtitleVttUrl(rawSubtitleUrl);
 }
 
-export function buildVideoStreamUrl(rawVideoUrl: string, useProxy: boolean): string {
-  if (!useProxy || rawVideoUrl.startsWith('blob:') || rawVideoUrl.startsWith('/api/stream/proxy')) {
-    return rawVideoUrl;
+/** Picks the stream for the next episode: same bingeGroup (same release/quality) first. */
+export function pickBingeStream(streams: StremioStream[], previous?: StremioStream): StremioStream | undefined {
+  const playable = streams.filter((s) => s.url);
+  const group = previous?.behaviorHints?.bingeGroup;
+  if (group) {
+    const match = playable.find((s) => s.behaviorHints?.bingeGroup === group);
+    if (match) return match;
   }
-  return `/api/stream/proxy?url=${encodeURIComponent(rawVideoUrl)}`;
+  if (previous?.addonId) {
+    const sameAddon = playable.find(
+      (s) => s.addonId === previous.addonId && (!previous.qualityLabel || s.qualityLabel === previous.qualityLabel),
+    );
+    if (sameAddon) return sameAddon;
+  }
+  return playable[0];
+}
+
+/** Ordered list of regular episodes (specials last), used for "next episode". */
+export function sortedEpisodes(videos: StremioVideo[] = []): StremioVideo[] {
+  return [...videos].sort((a, b) => {
+    const sa = a.season ?? 0;
+    const sb = b.season ?? 0;
+    if ((sa === 0) !== (sb === 0)) return sa === 0 ? 1 : -1;
+    return sa - sb || (a.episode ?? 0) - (b.episode ?? 0);
+  });
+}
+
+export function findNextEpisode(videos: StremioVideo[] | undefined, currentId?: string): StremioVideo | undefined {
+  if (!videos?.length || !currentId) return undefined;
+  const list = sortedEpisodes(videos).filter((v) => (v.season ?? 0) > 0);
+  const idx = list.findIndex((v) => v.id === currentId);
+  if (idx === -1) return undefined;
+  const next = list[idx + 1];
+  if (!next) return undefined;
+  // Skip episodes that haven't aired yet.
+  if (next.released && Date.parse(next.released) > Date.now()) return undefined;
+  return next;
 }
 
 export function formatTimeRemaining(currentTime: number, duration: number): string {

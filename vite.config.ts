@@ -12,12 +12,16 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        // index.html links the manifest itself; served with no-cache by the backend.
+        manifestFilename: 'manifest.json',
+        injectRegister: false,
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'favicon-64x64.png',
         ],
         manifest: {
           id: '/',
@@ -31,6 +35,11 @@ export default defineConfig(() => {
           orientation: 'any',
           start_url: '/',
           scope: '/',
+          lang: 'en',
+          dir: 'ltr',
+          categories: ['entertainment', 'video'],
+          display_override: ['standalone', 'fullscreen'],
+          prefer_related_applications: false,
           icons: [
             {
               src: '/pwa-192x192.png',
@@ -51,9 +60,33 @@ export default defineConfig(() => {
               purpose: 'maskable',
             },
           ],
+          screenshots: [
+            {
+              src: '/assets/aistudio/Screenshot_20261129-234601_572406e6.png',
+              sizes: '960x2142',
+              type: 'image/png',
+              form_factor: 'narrow',
+              label: 'Home',
+            },
+            {
+              src: '/assets/aistudio/Screenshot_20261129-234622_8a3fcbf9.png',
+              sizes: '960x2142',
+              type: 'image/png',
+              form_factor: 'narrow',
+              label: 'Details',
+            },
+          ],
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          // Screenshots and launch images are only fetched by the OS; keep them out of the precache.
+          globIgnores: ['**/assets/aistudio/**', '**/splash/**'],
+          navigateFallback: '/index.html',
+          // Never let the service worker answer API calls (state sync, streams, subtitles).
+          navigateFallbackDenylist: [/^\/api\//],
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -86,7 +119,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),
