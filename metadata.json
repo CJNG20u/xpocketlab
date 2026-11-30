@@ -1,5 +1,5 @@
 {
-  "name": "Kino",
+  "name": "xPocketLab",
   "description": "Mobile-first OLED streaming PWA powered by the Stremio add-on protocol with native HTML5 playback and subtitle support.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

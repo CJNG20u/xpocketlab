@@ -345,8 +345,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       const reg = await navigator.serviceWorker?.getRegistration();
       const options = {body: 'Notifications work on this device.', icon: '/pwa-192x192.png'};
       // Android only shows notifications through the service worker.
-      if (reg) await reg.showNotification('Kino', options);
-      else new Notification('Kino', options);
+      if (reg) await reg.showNotification('xPocketLab', options);
+      else new Notification('xPocketLab', options);
       setNotifStatus('Test notification dispatched.');
     } else {
       setNotifStatus('Notification permission was declined by the browser.');

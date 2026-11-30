@@ -1,17 +1,17 @@
 <p align="center">
-  <img src="public/pwa-512x512.png" alt="xmobile" width="128" height="128" />
+  <img src="public/pwa-512x512.png" alt="xPocketLab" width="128" height="128" />
 </p>
 
-<h1 align="center">xmobile</h1>
+<h1 align="center">xPocketLab</h1>
 
 <p align="center">
-  A self-hosted streaming app for iPhone and Android. It uses Stremio add-ons, fixes incompatible audio with FFmpeg on your server,
+  Your whole streaming lab, in your pocket. A self-hosted streaming app for iPhone and Android. It uses Stremio add-ons, fixes incompatible audio with FFmpeg on your server,
   and syncs profiles, library and watch progress across all your devices.
 </p>
 
 ---
 
-## Why xmobile?
+## Why xPocketLab?
 
 - **Plays on iPhone and Android.** MKV files and AC3 / EAC3 / DTS audio are remuxed on the server (video is copied, only the audio becomes AAC), so they play in the browser's own player with almost no CPU use. iPhones get HLS, Android gets fragmented MP4.
 - **Your Stremio add-ons.** Install any add-on by its `manifest.json` URL. All add-on requests go through the server, so mobile browsers never block them with CORS errors.

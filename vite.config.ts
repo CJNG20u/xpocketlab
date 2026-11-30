@@ -25,8 +25,8 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Kino',
-          short_name: 'Kino',
+          name: 'xPocketLab',
+          short_name: 'xPocketLab',
           description:
             'Mobile-first OLED streaming PWA powered by the Stremio add-on protocol with native HTML5 playback and subtitle support.',
           theme_color: '#000000',

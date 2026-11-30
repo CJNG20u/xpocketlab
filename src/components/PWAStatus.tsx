@@ -49,7 +49,7 @@ export const PWAInstallButton: React.FC<{compact?: boolean}> = ({compact = false
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between mb-3">
-                <h3 className="font-display text-lg font-bold text-white">Install Kino on iPhone</h3>
+                <h3 className="font-display text-lg font-bold text-white">Install xPocketLab on iPhone</h3>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}

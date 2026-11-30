@@ -33,8 +33,13 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({items, onViewDetails}) =>
     return (
       <section className="relative w-full h-[54vh] min-h-[380px] flex flex-col items-center justify-center bg-gradient-to-b from-zinc-950 to-black px-6 text-center">
         <div className="max-w-md space-y-3">
+          <svg width="56" height="56" viewBox="0 0 120 120" aria-hidden="true" className="mx-auto mb-1">
+            <rect x="30" y="12" width="60" height="96" rx="16" fill="none" stroke="#E53935" strokeWidth="7" />
+            <path d="M52 44 L77 60 L52 76 Z" fill="#E53935" />
+            <line x1="52" y1="96" x2="68" y2="96" stroke="#E53935" strokeWidth="5" strokeLinecap="round" />
+          </svg>
           <h1 className="font-display text-3xl font-extrabold tracking-tight text-white">
-            Kino
+            <span className="text-[#E53935]">x</span>PocketLab
           </h1>
           <p className="text-sm text-zinc-400">
             Loading featured titles from your configured Stremio add-ons…
